@@ -847,9 +847,9 @@
 				<key>BundlePath</key>
 				<string>ITHC.kext</string>
 				<key>Comment</key>
-				<string>Intel THC Touchscreen (ITHC 0.1.0 with -ithcoff support)</string>
+				<string>Intel THC Touchscreen (ITHC 0.1.0); off by default, opt in with --touchscreen</string>
 				<key>Enabled</key>
-				<true/>
+				<false/>
 				<key>ExecutablePath</key>
 				<string>Contents/MacOS/ITHC</string>
 				<key>MaxKernel</key>

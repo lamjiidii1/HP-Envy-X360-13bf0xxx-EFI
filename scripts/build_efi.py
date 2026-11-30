@@ -8,7 +8,7 @@ and one Wi-Fi stack, then writes a ready-to-copy EFI folder.
 Usage:
     ./scripts/build_efi.py                         # wex080-adlp + airportitlwm-tahoe (macOS 26), release
     ./scripts/build_efi.py --gpu hp-adlp-edp --wifi airportitlwm-sequoia  # macOS 15 pairing
-    ./scripts/build_efi.py --no-touchscreen         # leave ITHC.kext (THC touchscreen) disabled
+    ./scripts/build_efi.py --touchscreen            # re-enable ITHC.kext (touchscreen off by default)
     ./scripts/build_efi.py --gpu wex070            # upstream 0.7.0 (experimental)
     ./scripts/build_efi.py --wifi itlwm            # itlwm + HeliPort fallback
     ./scripts/build_efi.py --debug                 # verbose boot
@@ -302,9 +302,9 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=REPO / "build" / "EFI")
     parser.add_argument("--debug", action="store_true", help="verbose boot and debug logging")
     parser.add_argument(
-        "--no-touchscreen",
+        "--touchscreen",
         action="store_true",
-        help="disable ITHC.kext so the THC touchscreen never binds (the I2C trackpad is separate)",
+        help="enable ITHC.kext (the THC touchscreen); off by default, the I2C trackpad is separate",
     )
     parser.add_argument("--force", action="store_true", help="replace an existing output folder")
     parser.add_argument(
@@ -391,14 +391,15 @@ def main() -> int:
 
     # ITHC.kext binds THC0 (0x51d0) and THC1 (0x51d1) and publishes the THC
     # touchscreen HID device.  The trackpad is TPD0 on I2C6 (0x51d8), handled
-    # by VoodooI2C's separate PCI personality, so disabling ITHC turns the
-    # touchscreen off without touching the trackpad, keyboard, mic or audio.
-    if args.no_touchscreen:
+    # by VoodooI2C's separate PCI personality, so leaving ITHC off keeps the
+    # touchscreen quiet without touching the trackpad, keyboard, mic or audio.
+    # The template ships it off; --touchscreen turns it back on for an A/B.
+    if args.touchscreen:
         ithc = [k for k in config["Kernel"]["Add"] if k["BundlePath"] == "ITHC.kext"]
         if len(ithc) != 1:
             fail(f"expected one ITHC.kext entry, found {len(ithc)}")
-        ithc[0]["Enabled"] = False
-        ithc[0]["Comment"] = "Touchscreen: disabled by --no-touchscreen (trackpad is on VoodooI2C/TPD0)"
+        ithc[0]["Enabled"] = True
+        ithc[0]["Comment"] = "Touchscreen: enabled by --touchscreen (ITHC 0.1.0); trackpad is on VoodooI2C/TPD0"
 
     if args.debug:
         config["Misc"]["Debug"].update(
@@ -420,7 +421,7 @@ def main() -> int:
         "debug": args.debug,
         "boot_args": " ".join(boot_args),
         "nvme_l1ss_paths": sorted(NVME_L1SS_PROPERTIES),
-        "touchscreen": "disabled" if args.no_touchscreen else "enabled",
+        "touchscreen": "enabled" if args.touchscreen else "disabled",
         "identity_injected": bool(identity),
     }
     with (args.out / "BUILD-INFO.plist").open("wb") as handle:
@@ -443,7 +444,7 @@ def main() -> int:
            if bt_patch["status"] == "applied" else f" at {bt_patch['offset']}")
     )
     print(f"  Wi-Fi   : {args.wifi} - {wifi['description']}")
-    print(f"  Touch   : {'disabled (ITHC.kext off; trackpad unaffected)' if args.no_touchscreen else 'enabled (ITHC.kext on)'}")
+    print(f"  Touch   : {'enabled (--touchscreen)' if args.touchscreen else 'disabled (default; ITHC.kext off, trackpad unaffected)'}")
     print("  CPU     : 12th Gen Intel Core i7-1250U (XCPM 4700..400 MHz; UI reports TSC 1.88 GHz)")
     print(f"  Debug   : {'yes' if args.debug else 'no'}")
     print(f"  Identity: {'injected' if identity else 'BLANK (do not boot yet)'}")
