@@ -8,6 +8,7 @@ and one Wi-Fi stack, then writes a ready-to-copy EFI folder.
 Usage:
     ./scripts/build_efi.py                         # wex080-adlp + airportitlwm-tahoe (macOS 26), release
     ./scripts/build_efi.py --gpu hp-adlp-edp --wifi airportitlwm-sequoia  # macOS 15 pairing
+    ./scripts/build_efi.py --no-touchscreen         # leave ITHC.kext (THC touchscreen) disabled
     ./scripts/build_efi.py --gpu wex070            # upstream 0.7.0 (experimental)
     ./scripts/build_efi.py --wifi itlwm            # itlwm + HeliPort fallback
     ./scripts/build_efi.py --debug                 # verbose boot
@@ -300,6 +301,11 @@ def main() -> int:
     parser.add_argument("--identity", type=Path, default=DEFAULT_IDENTITY)
     parser.add_argument("--out", type=Path, default=REPO / "build" / "EFI")
     parser.add_argument("--debug", action="store_true", help="verbose boot and debug logging")
+    parser.add_argument(
+        "--no-touchscreen",
+        action="store_true",
+        help="disable ITHC.kext so the THC touchscreen never binds (the I2C trackpad is separate)",
+    )
     parser.add_argument("--force", action="store_true", help="replace an existing output folder")
     parser.add_argument(
         "--skip-sequoia-mmio-patch",
@@ -383,6 +389,17 @@ def main() -> int:
     wifi_entry["ExecutablePath"] = wifi["exec"]
     wifi_entry["Comment"] = f"Wi-Fi: {wifi['description']}"
 
+    # ITHC.kext binds THC0 (0x51d0) and THC1 (0x51d1) and publishes the THC
+    # touchscreen HID device.  The trackpad is TPD0 on I2C6 (0x51d8), handled
+    # by VoodooI2C's separate PCI personality, so disabling ITHC turns the
+    # touchscreen off without touching the trackpad, keyboard, mic or audio.
+    if args.no_touchscreen:
+        ithc = [k for k in config["Kernel"]["Add"] if k["BundlePath"] == "ITHC.kext"]
+        if len(ithc) != 1:
+            fail(f"expected one ITHC.kext entry, found {len(ithc)}")
+        ithc[0]["Enabled"] = False
+        ithc[0]["Comment"] = "Touchscreen: disabled by --no-touchscreen (trackpad is on VoodooI2C/TPD0)"
+
     if args.debug:
         config["Misc"]["Debug"].update(
             {"AppleDebug": True, "ApplePanic": True, "DisplayLevel": 2147483650, "Target": 67}
@@ -403,6 +420,7 @@ def main() -> int:
         "debug": args.debug,
         "boot_args": " ".join(boot_args),
         "nvme_l1ss_paths": sorted(NVME_L1SS_PROPERTIES),
+        "touchscreen": "disabled" if args.no_touchscreen else "enabled",
         "identity_injected": bool(identity),
     }
     with (args.out / "BUILD-INFO.plist").open("wb") as handle:
@@ -425,6 +443,7 @@ def main() -> int:
            if bt_patch["status"] == "applied" else f" at {bt_patch['offset']}")
     )
     print(f"  Wi-Fi   : {args.wifi} - {wifi['description']}")
+    print(f"  Touch   : {'disabled (ITHC.kext off; trackpad unaffected)' if args.no_touchscreen else 'enabled (ITHC.kext on)'}")
     print("  CPU     : 12th Gen Intel Core i7-1250U (XCPM 4700..400 MHz; UI reports TSC 1.88 GHz)")
     print(f"  Debug   : {'yes' if args.debug else 'no'}")
     print(f"  Identity: {'injected' if identity else 'BLANK (do not boot yet)'}")
