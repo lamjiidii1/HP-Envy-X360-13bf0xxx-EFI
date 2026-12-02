@@ -10,6 +10,8 @@ Usage:
     ./scripts/build_efi.py --gpu hp-adlp-edp --wifi airportitlwm-sequoia  # macOS 15 pairing
     ./scripts/build_efi.py --touchscreen            # re-enable ITHC.kext (touchscreen off by default)
     ./scripts/build_efi.py --gpu wex070            # upstream 0.7.0 (experimental)
+    ./scripts/build_efi.py --gpu wex087            # upstream 0.8.7 test (Graphics 0.4.6)
+    ./scripts/build_efi.py --intelhybridcores      # add the P/E scheduler kext (Tahoe)
     ./scripts/build_efi.py --wifi itlwm            # itlwm + HeliPort fallback
     ./scripts/build_efi.py --debug                 # verbose boot
     ./scripts/build_efi.py --out /run/media/.../EFI
@@ -61,6 +63,12 @@ GPU_VARIANTS = {
         ],
         "sequoia_mmio_patch": False,
         "description": "WhateverXe 0.8.0 + adlp-edp + mtl-poshfix + flip-dedupe (default, native dynamic MMIO, Graphics 0.4.1)",
+    },
+    "wex087": {
+        "path": VARIANTS / "gpu-wex087" / "WhateverXe.kext",
+        "args": [],
+        "sequoia_mmio_patch": False,
+        "description": "WhateverXe 0.8.7 upstream release (Alder Lake eDP work, Graphics 0.4.6; no adlp-edp/XE-PM)",
     },
     "wex070": {
         "path": VARIANTS / "gpu-wex070" / "WhateverXe.kext",
@@ -302,6 +310,11 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=REPO / "build" / "EFI")
     parser.add_argument("--debug", action="store_true", help="verbose boot and debug logging")
     parser.add_argument(
+        "--intelhybridcores",
+        action="store_true",
+        help="add IntelHybridCores 0.3.1 and ctrsmt=off (P/E scheduler; Tahoe only)",
+    )
+    parser.add_argument(
         "--touchscreen",
         action="store_true",
         help="enable ITHC.kext (the THC touchscreen); off by default, the I2C trackpad is separate",
@@ -380,6 +393,11 @@ def main() -> int:
         )
 
     boot_args = list(BASE_ARGS) + gpu["args"]
+    if args.intelhybridcores:
+        # CpuTopologyRebuild's default SMT mapping makes the E-cores siblings of
+        # the P-cores, and IntelHybridCores disables its scheduler when it sees
+        # that (debug.hc_stat = state 6).  ctrsmt=off keeps the real topology.
+        boot_args.append("ctrsmt=off")
     if args.debug:
         boot_args = ["-v", "debug=0x100"] + boot_args
     config["NVRAM"]["Add"]["7C436110-AB2A-4BBB-A880-FE41995C9F82"]["boot-args"] = " ".join(boot_args)
@@ -400,6 +418,29 @@ def main() -> int:
             fail(f"expected one ITHC.kext entry, found {len(ithc)}")
         ithc[0]["Enabled"] = True
         ithc[0]["Comment"] = "Touchscreen: enabled by --touchscreen (ITHC 0.1.0); trackpad is on VoodooI2C/TPD0"
+
+    if args.intelhybridcores:
+        ihc_src = VARIANTS / "ihc" / "IntelHybridCores.kext"
+        if not ihc_src.is_dir():
+            fail(f"missing payload: {ihc_src}")
+        if any(k["BundlePath"] == "IntelHybridCores.kext" for k in config["Kernel"]["Add"]):
+            fail("IntelHybridCores.kext is already in the template")
+        copy_tree(ihc_src, args.out / "OC" / "Kexts" / "IntelHybridCores.kext")
+        add = config["Kernel"]["Add"]
+        lilu = next(i for i, k in enumerate(add) if k["BundlePath"] == "Lilu.kext")
+        add.insert(
+            lilu + 1,
+            {
+                "Arch": "Any",
+                "BundlePath": "IntelHybridCores.kext",
+                "Comment": "IntelHybridCores 0.3.1 (P/E scheduler, mode 2; needs ctrsmt=off)",
+                "Enabled": True,
+                "ExecutablePath": "Contents/MacOS/IntelHybridCores",
+                "MaxKernel": "",
+                "MinKernel": "",
+                "PlistPath": "Contents/Info.plist",
+            },
+        )
 
     if args.debug:
         config["Misc"]["Debug"].update(
@@ -422,6 +463,7 @@ def main() -> int:
         "boot_args": " ".join(boot_args),
         "nvme_l1ss_paths": sorted(NVME_L1SS_PROPERTIES),
         "touchscreen": "enabled" if args.touchscreen else "disabled",
+        "intelhybridcores": "0.3.1" if args.intelhybridcores else "absent",
         "identity_injected": bool(identity),
     }
     with (args.out / "BUILD-INFO.plist").open("wb") as handle:
@@ -445,6 +487,7 @@ def main() -> int:
     )
     print(f"  Wi-Fi   : {args.wifi} - {wifi['description']}")
     print(f"  Touch   : {'enabled (--touchscreen)' if args.touchscreen else 'disabled (default; ITHC.kext off, trackpad unaffected)'}")
+    print(f"  IHC     : {'IntelHybridCores 0.3.1 + ctrsmt=off' if args.intelhybridcores else 'off'}")
     print("  CPU     : 12th Gen Intel Core i7-1250U (XCPM 4700..400 MHz; UI reports TSC 1.88 GHz)")
     print(f"  Debug   : {'yes' if args.debug else 'no'}")
     print(f"  Identity: {'injected' if identity else 'BLANK (do not boot yet)'}")
