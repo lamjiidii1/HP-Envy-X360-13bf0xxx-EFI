@@ -6,15 +6,18 @@ before changing boot arguments.
 ## Current state: Tahoe default, Sequoia supported
 
 The machine dual-boots **macOS 26 Tahoe** and **macOS Sequoia 15.8.2
-(24H232, Darwin 24.6.0)**. The default `make build` now targets Tahoe with the
-dynamic-MMIO 0.8.0 port; the 0.6.0 `adlp-edp` build is kept as the proven
-Sequoia pairing:
+(24H232, Darwin 24.6.0)**. The default `make build` targets Tahoe with the
+dynamic-MMIO 0.8.0 port plus selected upstream 0.8.7 fixes and
+IntelHybridCores. The 0.6.0 `adlp-edp` build is kept as the proven Sequoia
+pairing, and the pre-r2 0.8.0-adlp build is kept as the scheduler-free
+fallback:
 
 | Half | Version | Why |
 |---|---|---|
-| EFI kext (default) | WhateverXe 0.8.0, `tune/xepm-epp96` @ `e339315` + XE-PM cap/EPP 96 patches, binary `a84472e2…` (`gpu-wex080-adlp`) | Default for macOS 26; upstream 0.8.0 rebase; resolves MMIO dynamically without binary patching; masks unprobed Type-C routes to drive internal OLED; Metal POSH leak fix and flip deduplication; XE-PM honors `lowpowermode` caps and defaults EPP to 96 |
+| EFI kext (default) | WhateverXe 0.8.0-adlp-r2, `port/upstream-select` @ `baf38b4`, binary `5c04c06c…` (`gpu-adlp-port`), plus IntelHybridCores 0.3.1 and `ctrsmt=off` | Default for macOS 26; the whole validated 0.8.0 panel route, plus independent 0.8.7 fixes (media/VCS, VDEnc, heap depth, texture-copy, scheduler, recovery); real P/E scheduling |
+| EFI kext (fallback) | WhateverXe 0.8.0, `tune/xepm-epp96` @ `e339315` + XE-PM cap/EPP 96 patches, binary `a84472e2…` (`gpu-wex080-adlp`) | Previous validated default; `--no-ihc` / `build/EFI-safe`; use it to isolate an r2 or IHC regression |
 | EFI kext (Sequoia) | WhateverXe 0.6.0, `adlp-edp` branch, patch series 54, published binary `197da23b…`; the `hp-adlp-edp` build applies the 24H232 Sequoia constant | Proven base driver for macOS 15.8.2; parses this VBT and drives internal OLED |
-| Installed package | WhateverXe Graphics 0.4.1 (`AppleIntelTGLCompat` 0.8.0) | Installed 2026-11-09; pairs with the default `wex080-adlp`. Graphics 0.3.1 remains the package for the 0.6.0 Sequoia build |
+| Installed package | WhateverXe Graphics 0.4.1 (`AppleIntelTGLCompat` 0.8.0) | Installed 2026-11-09; pairs with both 0.8.0-adlp variants and the default r2. Graphics 0.3.1 remains the package for the 0.6.0 Sequoia build |
 
 WhateverXe 0.6.0 picks its MMIO protection routine by OS family
 (`tglPrepareMMIOUC()` dispatches to `…TahoeMMIOUC`, `…SequoiaMMIOUC`,
@@ -23,9 +26,9 @@ has its own build-matched check, and **24H232 does not match the constant in
 either WhateverXe 0.6.0 or 0.6.1**, so the published 0.6.0 binary cannot start the
 accelerator without patching. The `hp-adlp-edp` build rewrites the one stale
 byte in the built kext; the pinned payload in `efi/variants` stays as published.
-On **WhateverXe 0.8.0-adlp**, MMIO protection is resolved dynamically at
-runtime (`TGLMMIOStrongUCRouted = Yes`), requiring zero binary patching on
-24H232 or future point updates.
+On **WhateverXe 0.8.0-adlp** and `adlp-port`, MMIO protection is resolved
+dynamically at runtime (`TGLMMIOStrongUCRouted = Yes`), requiring zero binary
+patching on 24H232 or future point updates.
 
 ### Graphics package 0.4.1 (2026-11-09)
 
@@ -36,7 +39,7 @@ OpenGL driver was rebuilt for the extra GPU IDs). The upgrade was checked
 before installation:
 
 - `AppleIntelTGLCompat` 0.8.0 keeps `OSBundleCompatibleVersion = 0.5.0` and
-  exports the identical 14-symbol set as 0.6.0, so the `wex080-adlp` kext binds
+  exports the identical 14-symbol set as 0.6.0, so both 0.8.0-adlp kexts bind
   without a rebuild.
 - `AppleIntelTGLGraphics`, `AppleIntelTGLGraphicsFramebuffer`, and the Metal
   and VA bundle executables have **byte-identical `__TEXT,__text`** to the
@@ -68,7 +71,7 @@ Tahoe on 2026-11-11**: the accelerator loads, the internal panel runs at
 HiDPI, Metal 2 is reported, and the Battery pane and App Store paint
 correctly. The commands below remain the regression check.
 
-What to check after booting Tahoe (0.8.0 default) or Sequoia (0.6.0):
+What to check after booting Tahoe (0.8.0-adlp default) or Sequoia (0.6.0):
 
 ```sh
 # On 0.6.0: guard[19] must be 01
@@ -415,8 +418,10 @@ patched Apple drivers.
 
 | EFI kext | Required package | `AppleIntelTGLCompat` | Status |
 |---|---|---|---|
-| WhateverXe 0.8.0 + `adlp-edp` (`wex080-adlp`, default) | WhateverXe Graphics 0.4.1 | 0.8.0 | Installed 2026-11-09; boots Tahoe 26 and Sequoia (native dynamic MMIO, zero patching) |
+| WhateverXe 0.8.0-adlp-r2 (`adlp-port`, default) | WhateverXe Graphics 0.4.1 | 0.8.0 | Boot-tested on Tahoe 26.7.1 (2026-12-03) with IntelHybridCores; dynamic MMIO, zero patching |
+| WhateverXe 0.8.0 + `adlp-edp` (`wex080-adlp`, `--no-ihc` fallback) | WhateverXe Graphics 0.4.1 | 0.8.0 | Boot-tested on Tahoe 26 and Sequoia 15.8.2 (native dynamic MMIO, zero patching) |
 | WhateverXe 0.6.0 + `adlp-edp` (Sequoia build) | WhateverXe Graphics 0.3.1 | 0.6.0 | Verified working on 15.8.2 (requires 24H232 build-time patch) |
+| upstream WhateverXe 0.8.7 (`wex087`) | WhateverXe Graphics 0.4.6 | 0.8.7 | Control experiment; no fork arguments |
 | upstream WhateverXe 0.7.0 (`EFI-wex070`) | WhateverXe Graphics 0.4.0 | 0.7.0 | Control experiment (internal panel dark) |
 | upstream WhateverXe 0.8.0 | WhateverXe Graphics 0.4.1 | 0.8.0 | Control experiment (Tahoe only; internal panel dark) |
 
@@ -424,15 +429,16 @@ The 0.5.0 compatibility floor is what matters. Compat 0.6.0, 0.7.0 and 0.8.0
 all accept clients that request 0.5.0, but only a matching package installs the
 Apple kexts the kext was built and tested against. Graphics 0.4.1 keeps the
 same `__TEXT,__text` in the two Apple TGL kexts and the Metal/VA bundles as
-0.3.1 (only the OpenGL driver changed), so the `wex080-adlp` default runs
+0.3.1 (only the OpenGL driver changed), so the 0.8.0-adlp builds run
 unchanged; the 0.6.0 Sequoia build has the same ABI but has not been re-tested
 with 0.4.1. Keep 0.3.1 with the Sequoia build, or record a fresh boot test
 before changing the table above.
 
-### WhateverXe 0.8.0-adlp: Dynamic MMIO and the Type-C conflict fix
+### WhateverXe 0.8.0-adlp and adlp-port: Dynamic MMIO and the Type-C conflict fix
 
 The `wex080-adlp` port incorporates the `adlp-edp` patchset (first-child-wins
-VBT parsing, Combo A DP route) into WhateverXe 0.8.0 and addresses two key
+VBT parsing, Combo A DP route) into WhateverXe 0.8.0; `adlp-port` keeps that
+entire route and adds the r2 fixes described below. Both address two key
 areas:
 
 1. **Native Dynamic MMIO Resolution (`TGLMMIOStrongUCRouted = Yes`)**:
@@ -476,8 +482,8 @@ areas:
 
 3. **Metal POSH leak and flip deduplication**: the 2026-11-10 build
    (`REL-080-2026-11-10`, binary `cc7b83a2…`) adds `-wex-mtl-poshfix` and
-   `-wex-flip-dedupe`. `build_efi.py` puts both in the default `wex080-adlp`
-   boot arguments.
+   `-wex-flip-dedupe`. `build_efi.py` puts both in the `adlp-port` and
+   `wex080-adlp` boot arguments.
 
 4. **XE-PM honors lower caps (2026-11-11)**: the `fa7dcf28…` rebuild changes
    `xpSetMult` so it converts XCPM's 100 MHz ratio into the current core's HWP
@@ -492,6 +498,30 @@ areas:
    with one-thread turbo unchanged (3828 → 3819 MHz) and sustained all-thread
    clock ~2 % lower. The `lowpowermode 1` cap is unaffected. See
    `tools/patches/whateverxe-xepm-epp96.patch`.
+
+### Selected 0.8.7 ports (r2)
+
+Upstream 0.8.7 is not the shipped base: merging it would replace the display
+route that works here. Instead, eight independent kernel changes were ported
+onto the 0.8.0-adlp fork and are present in `adlp-port`:
+
+- primary ADL-P media contexts routed to the fused physical VCS instance, and
+  the physical VCS acknowledged before another engine is selected;
+- the WebKit VA pixel-transfer dependency;
+- Gen12 AVC VDEnc packet conversion, scoped to the Media context finalizer;
+- heap texture depth resolve from `ResourceInfoEntry`;
+- deferred render submitted before texture-copy decoding;
+- scheduler backpressure for the 512-entry per-stamp queue;
+- single-stamp Blit recovery after a successful reset.
+
+The live proof properties are `TGLVDEncReady`, `TGLHeapDepthResolveReady`,
+`TGLBlitCopyReplayReady`, `TGLSchedulerPushWaitReady`,
+`TGLRecoverySinglePassReady` and `TGLAcceleratorAdmissionReady`; all report
+`Yes` on the validated image. The 0.8.4 display/IRQ rewrite, eDP DSC handoff,
+DP link training, IRQ-well resume, TGL DC6/PLL, DSI and the activation ABI were
+deliberately excluded. See
+[15-kexts-and-releases.md](15-kexts-and-releases.md#2-whateverxe-080adlp-r2)
+for the full table, hash and release links.
 
 ## What the logs show
 
@@ -610,14 +640,15 @@ upstream code has no fixed-Combo-A DP fallback. A Tahoe experiment with
 unmodified 0.8.0 can only test external HDMI/USB-C output and accelerator
 bring-up; it will not light the laptop panel.
 
-**The port now exists.** The `wex080-adlp` variant on `master` does exactly the
-source port described here — `firstWins` VBT parsing, the Combo A internal-DP
-panel association, the `display13PanelDP()` fixed-DP route, and the DPCD-AUX
-backlight and scanout fixes — and it drives the panel under Sequoia with native
-dynamic MMIO and no binary patching. Prefer that variant over unmodified 0.8.0
-when testing on Tahoe; the remaining question is only whether the Tahoe donor
-ABI accepts the same route. The previously known-good Tahoe panel path was the
-0.6.0 `adlp-edp` fork paired with Graphics 0.3.1.
+**The port now exists.** The `adlp-port` (r2) and `wex080-adlp` variants do
+exactly the source port described here — `firstWins` VBT parsing, the Combo A
+internal-DP panel association, the `display13PanelDP()` fixed-DP route, and the
+DPCD-AUX backlight and scanout fixes. `adlp-port` drives the panel on Tahoe
+26.7.1 with Graphics 0.4.1 and adds the selected 0.8.7 fixes;
+`wex080-adlp` is the same 0.8.0 route without them and is verified on Sequoia
+15.8.2. Both resolve MMIO dynamically with no binary patching. The 0.6.0
+`adlp-edp` fork paired with Graphics 0.3.1 remains the separate Sequoia
+configuration.
 
 ## The 26.7.2 MMIO signature (Tahoe history)
 
@@ -879,21 +910,23 @@ reinstall.
 | `msgbuf=4194304` | Larger kernel log buffer for bring-up diagnostics |
 | `shda-lang=en` | SimpleHDA language |
 | `alcid=13` | AppleALC layout 13 (ALC245 with CS35L41 smart amps) |
-| `-wex-adlp-edp` | Drive the internal panel as a fixed DP output on Combo A (0.6.0 fork only; this is the argument that makes this panel work) |
+| `-wex-adlp-edp` | Drive the internal panel as a fixed DP output on Combo A (0.6.0 fork and both 0.8.0-adlp builds; this is the argument that makes this panel work) |
 | `-wex-reset-restore` | Restore display/render state after a GPU reset |
 | `-wex-no-multicontext` | Avoid the second compute ring that deadlocks on recovery |
 | `-wex-scanout-coherent` | Mark every flipped surface displayable (HiDPI above 1440x900) |
 | `-wex-pm` | XE-PM CPU profile: HWP units, EPP, idle table and D3hot on hybrid Alder Lake. On Tahoe 26.7.1 the HWP route installs (`debug.xepm.route: 1`); the rebuilt 0.8.0 honors lower caps. Inert on Sequoia 15.8.2; see the note below |
 | `-wex-mtl-poshfix` | 0.8.0 build only: fixes the Metal POSH resource leak reported on this port |
 | `-wex-flip-dedupe` | 0.8.0 build only: deduplicates repeated flip transactions before they reach the display pipe |
+| `ctrsmt=off` | Disables CpuTopologyRebuild's SMT remap so IntelHybridCores sees the real P/E topology; added automatically whenever IHC is included |
 | `-ithcoff`, `-ithcpoll` | `-ithcoff` disables `ITHC.kext`; `-ithcpoll` polls the THC instead of using its MSI interrupt |
 | `-v`, `debug=0x100` | `--debug` builds only |
 
-All five `-wex-*` arguments of the `adlp-edp` patchset (supported in both the
-0.6.0 fork and `wex080-adlp`) are present in both patched builds; `wex080-adlp`
-adds `-wex-mtl-poshfix` and `-wex-flip-dedupe`. They are deliberately **absent**
-from the `EFI-wex070` build, because its parsing is intended to be the upstream
-one. Do not copy them across without knowing which of the variants is under test.
+All five `-wex-*` arguments of the `adlp-edp` patchset (supported in the
+0.6.0 fork and the 0.8.0-adlp builds) are present in both patched builds;
+`adlp-port` and `wex080-adlp` add `-wex-mtl-poshfix` and `-wex-flip-dedupe`.
+They are deliberately **absent** from the `EFI-wex070` and `EFI-wex087` builds,
+because their parsing is intended to be upstream. Do not copy them across
+without knowing which of the variants is under test.
 
 Do not add `-wex-noaccel`: it deliberately disables the accelerator and would
 guarantee the 19 MB fallback.
@@ -977,29 +1010,35 @@ tuning does. CPU power and heat are managed with XCPM low power mode instead:
 4. Check the Sequoia MMIO verdict and acceleration with the commands in
    *Verify after the reboot* and in *Current state* above.
 
-### Running WhateverXe 0.8.0-adlp
+### Running WhateverXe 0.8.0-adlp-r2 (default)
 
-The 0.8.0-adlp variant is the default; `make build` already produces it. To
-build it explicitly:
+`make build` produces the default `adlp-port` image with IntelHybridCores. To
+build the pieces explicitly:
 
 1. Build `build/EFI` (or an explicit copy):
    ```sh
-   ./scripts/build_efi.py --gpu wex080-adlp --out build/EFI-wex080-adlp --force
+   ./scripts/build_efi.py --out build/EFI --force
+   ./scripts/build_efi.py --gpu wex080-adlp --no-ihc \
+     --out build/EFI-safe --force          # previous default, no IHC
    ```
-2. Copy `build/EFI` / `build/EFI-wex080-adlp` over the ESP of your boot disk or
+2. Copy `build/EFI` (or `build/EFI-safe`) over the ESP of your boot disk or
    USB stick.
 3. Boot into macOS. The matching userspace package is WhateverXe Graphics
    0.4.1 (`AppleIntelTGLCompat` 0.8.0); it is installed on this machine. The
-   port also remains ABI-compatible with Graphics 0.3.1 if you need to compare.
-4. Confirm dynamic MMIO and panel bringup:
+   0.8.0-adlp builds also remain ABI-compatible with Graphics 0.3.1 if you need
+   to compare.
+4. Confirm dynamic MMIO, panel bring-up, r2 and IHC:
    ```sh
    ioreg -lw0 | grep -o '"VersionInfo" = [^<]*'            # REL-080-...
    ioreg -lw0 | grep -o '"TGLMMIOStrongUCRouted" = [^<]*'  # Yes
    ioreg -lw0 | grep -o '"WEXDisplay13ComboDPReady" = [^<]*' # Yes
+   ioreg -lw0 | grep -E '"TGL(VDEnc|HeapDepthResolve|BlitCopyReplay|SchedulerPushWait|RecoverySinglePass|AcceleratorAdmission)Ready"'  # Yes
+   sysctl debug.hc_stat hw.physicalcpu hw.nperflevels       # state 1 / 10 / 2
    ioreg -rc IntelAccelerator | head -1                     # present
    system_profiler SPDisplaysDataType | grep -i metal       # Metal 2
    ```
-   No binary patching or MMIO script execution is required.
+   No binary patching or MMIO script execution is required. On
+   `build/EFI-safe` the IHC and r2 checks are expected to be absent.
 
 ### Testing upstream 0.7.0 or 0.8.0 instead
 
@@ -1015,9 +1054,9 @@ machine is not accelerated in between:
    useful outcome of the experiment is the IORegistry evidence
    (`WhateverXeFirmwarePorts` status, `TGLSequoiaMMIOGuard`) and external
    HDMI/USB-C output, not a picture on the laptop panel.
-4. To go back, restore the default `wex080-adlp` EFI and keep Graphics 0.4.1.
-   Restore Graphics 0.3.1 only if you go back to the 0.6.0 `hp-adlp-edp`
-   Sequoia build.
+4. To go back, restore the default `adlp-port` EFI (or `build/EFI-safe`) and
+   keep Graphics 0.4.1. Restore Graphics 0.3.1 only if you go back to the 0.6.0
+   `hp-adlp-edp` Sequoia build.
 
 ## Rollback
 

@@ -146,7 +146,8 @@ copied. Commits are the ones actually inspected.
   audit this machine ran **26.7.2 (25G332)**, and that difference was the Tahoe
   kernel/MMIO problem (see `docs/03-graphics.md`). **The machine was later
   downgraded to Sequoia 15.8.2 (24H232) and now also boots Tahoe 26.** The
-  default build targets Tahoe with the dynamic-MMIO 0.8.0 port; the 0.6.0
+  default build targets Tahoe with the dynamic-MMIO 0.8.0-adlp-r2 port and
+  IntelHybridCores; `--no-ihc` restores the previous 0.8.0 port. The 0.6.0
   Sequoia build still has its own build-matched check: 24H232 changed
   `_IOProtectCacheMode+0xCA` by `+0x30`, so the published 0.6.0 constant is
   stale. The `hp-adlp-edp` build patches it; the stored payload is unchanged.
@@ -171,9 +172,9 @@ copied. Commits are the ones actually inspected.
 
 | Decision | Reason |
 |---|---|
-| Default GPU variant = WhateverXe 0.8.0 + `adlp-edp` | The firmware VBT has two internal DP children plus a duplicate DDI entry; upstream 0.6.1, 0.7.0 **and 0.8.0** return `Status::Conflict` for it and cannot drive the panel. The `adlp-edp` patchset keeps the first child per DDI, and the 0.8.0 port applies it with dynamic MMIO resolution, so it is the default for Tahoe. The 0.6.0 fork remains the proven Sequoia pairing |
+| Default GPU variant = WhateverXe 0.8.0-adlp-r2 (`adlp-port`) + IntelHybridCores | The firmware VBT has two internal DP children plus a duplicate DDI entry; upstream 0.6.1, 0.7.0 **and 0.8.0** return `Status::Conflict` for it and cannot drive the panel. The `adlp-edp` patchset keeps the first child per DDI, and the 0.8.0 port applies it with dynamic MMIO resolution. r2 adds independent 0.8.7 fixes without replacing the display route, so it is the default for Tahoe; `wex080-adlp` remains the `--no-ihc` fallback. The 0.6.0 fork remains the proven Sequoia pairing |
 | Keep 0.7.0 as a control variant | It tests upstream behaviour and is the only build without the exact-build MMIO requirement; its parser was measured against this VBT and is not expected to reach the panel |
-| Patch the 24H232 Sequoia constant in the **build output**, not in Git | The published 0.6.0 binary is the known driver for this panel on Sequoia, but its ninth Sequoia guard expects the 24H32 call. Patching the output keeps the payload hash meaningful and makes the change reproducible; `patch-wex-sequoia-mmio.sh` repairs a stick without rebuilding. The 0.8.0 default resolves MMIO dynamically and is never patched |
+| Patch the 24H232 Sequoia constant in the **build output**, not in Git | The published 0.6.0 binary is the known driver for this panel on Sequoia, but its ninth Sequoia guard expects the 24H32 call. Patching the output keeps the payload hash meaningful and makes the change reproducible; `patch-wex-sequoia-mmio.sh` repairs a stick without rebuilding. The 0.8.0-adlp default resolves MMIO dynamically and is never patched |
 | Ship the Metal archive LaunchAgent as an opt-in tool | It is only needed after the accelerator starts on 24H232; installing it by default would mask the difference between "Metal absent" and "Metal crashing on archives" |
 | Three Wi-Fi variants | `AirportItlwm` 2.4.1 (Tahoe build) is the default on macOS 26; 2.4.0 (Sequoia build) is selected explicitly for macOS 15; `itlwm` + HeliPort stays as the proven, OS-independent fallback if the alpha build does not attach. Build-time choice avoids two kexts fighting |
 | Keep `-igfxdvmt` + `framebuffer-stolenmem 0000c003` | BIOS leaves 60 MB DVMT; both the reference and this unit need the pair |

@@ -31,8 +31,10 @@ Threads:     2 per P-core, 1 per E-core
 ```
 
 macOS sees 12 logical CPUs. `SSDT-PLUG-ALT-12.aml` declares that topology for
-XCPM and `CpuTopologyRebuild.kext` rebuilds the cache hierarchy so the P-cores
-are not treated as E-cores.
+XCPM. The default build adds IntelHybridCores with `ctrsmt=off`, which exposes
+the real 2 P + 8 E affinity and reports `hw.physicalcpu = 10`; the `--no-ihc`
+fallback instead relies on `CpuTopologyRebuild.kext` to rebuild the cache
+hierarchy so the P-cores are not treated as E-cores.
 
 ## Graphics
 

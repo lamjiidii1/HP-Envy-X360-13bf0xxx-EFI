@@ -58,7 +58,8 @@ editing the plist by hand.
 | Component | Role |
 |---|---|
 | `SSDT-PLUG-ALT-12.aml` | Declares 12 logical CPUs (2 P-cores + 8 E-cores, 12 threads) and `plugin-type=1` so XCPM manages P/E cores |
-| `CpuTopologyRebuild.kext` 2.0.2 | Rebuilds the cache topology so P-cores are not misclassified as E-cores |
+| `IntelHybridCores.kext` 0.3.1 | Tahoe default: reports the real P/E topology (`hw.physicalcpu 10`, `nperflevels 2`), prefers E-cores for background work and installs the Activity Monitor P/E labels; requires `ctrsmt=off` |
+| `CpuTopologyRebuild.kext` 2.0.2 | Fallback topology rebuild for `--no-ihc`; its SMT mapping is disabled by `ctrsmt=off`, which the default build adds for IntelHybridCores |
 | `SMCProcessor.kext` | CPU temperature/voltage sensors |
 | `SMCBatteryManager.kext` | Battery status and charge threshold |
 | `VirtualSMC.kext` 1.3.9 | SMC emulation |

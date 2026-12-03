@@ -45,9 +45,21 @@ For the other variants:
 ```sh
 ./scripts/build_efi.py --gpu hp-adlp-edp --wifi airportitlwm-sequoia \
   --out build/EFI-sequoia --force     # macOS 15.8.2 pairing
+./scripts/build_efi.py --gpu wex080-adlp --no-ihc \
+  --out build/EFI-safe --force        # previous default, no P/E scheduler
+./scripts/build_efi.py --gpu wex087 --out build/EFI-wex087 --force  # upstream 0.8.7 control
 ./scripts/build_efi.py --gpu wex070 --out build/EFI-wex070 --force  # upstream 0.7.0 control
 ./scripts/build_efi.py --debug --out build/EFI-debug --force
 ```
+
+| Image | GPU stack | Scheduler | Use |
+|---|---|---|---|
+| `build/EFI` (default) | WhateverXe 0.8.0-adlp-r2 | IntelHybridCores 0.3.1 + `ctrsmt=off` | Tahoe daily driver |
+| `build/EFI-safe` | WhateverXe 0.8.0-adlp | none | previous validated default for A/B and recovery |
+| `build/EFI-sequoia` | WhateverXe 0.6.0 + adlp-edp | none | macOS 15.8.2 with Graphics 0.3.1 |
+
+Both Tahoe images pair with WhateverXe Graphics 0.4.1. See
+[15-kexts-and-releases.md](15-kexts-and-releases.md) for the full matrix.
 
 ## 3. Copy to the ESP
 
@@ -83,24 +95,29 @@ Keep the folder structure exactly `EFI/BOOT/BOOTx64.efi` and
 Order matters: **boot the target macOS with the selected WEX EFI first, then
 install the matching graphics package.** The EFI provides the WEX binary; the
 package provides `AppleIntelTGLCompat` and the patched Apple kexts. The default
-`build/EFI` uses the dynamic-MMIO 0.8.0 port and needs no byte patch. Only the
-Sequoia 0.6.0 build (`--gpu hp-adlp-edp`) applies the 24H232 MMIO constant, and
-it does so automatically. A stick copied from an older build does need the
-patch; see step 4.
+`build/EFI` uses the dynamic-MMIO 0.8.0-adlp-r2 port and needs no byte patch.
+Only the Sequoia 0.6.0 build (`--gpu hp-adlp-edp`) applies the 24H232 MMIO
+constant, and it does so automatically. A stick copied from an older build does
+need the patch; see step 4.
 
-1. Copy `build/EFI` (0.8.0 default) or `build/EFI-sequoia` (0.6.0 Sequoia) to
-   the ESP/USB and boot macOS from it (§3 and §5). Confirm the injected driver:
+1. Copy `build/EFI` (r2 default), `build/EFI-safe` (previous default) or
+   `build/EFI-sequoia` (0.6.0 Sequoia) to the ESP/USB and boot macOS from it
+   (§3 and §5). Confirm the injected driver:
    ```sh
-   kmutil showloaded | grep -i whateverxe    # 0.8.0 default, 0.6.0 Sequoia
+   kmutil showloaded | grep -iE 'whateverxe|intelhybridcores'
    kmutil showloaded | grep -i tglcompat     # must match the kext
    ```
+   Both 0.8.0-adlp images still report `WhateverXe (0.8.0)`; the Sequoia
+   image reports 0.6.0. The distinguishing check for r2 is the properties or
+   the executable hash (§5).
 2. If the Compat version does not match, install the paired package:
-   **WhateverXe Graphics 0.4.1** for the `wex080-adlp` default, or **0.3.1**
-   for the Sequoia `hp-adlp-edp` pairing. Do **not** install 0.3.2 or 0.4.0:
-   0.3.2 ships Compat 0.6.1 and 0.4.0 ships Compat 0.7.0.
+   **WhateverXe Graphics 0.4.1** for any 0.8.0-adlp image (default r2 or
+   `--no-ihc`), or **0.3.1** for the Sequoia `hp-adlp-edp` pairing. Do **not**
+   install 0.3.2 or 0.4.0: 0.3.2 ships Compat 0.6.1 and 0.4.0 ships Compat
+   0.7.0.
 
 ```sh
-# 0.8.0-adlp default
+# all 0.8.0-adlp images
 shasum -a 256 WhateverXe-Graphics-0.4.1.pkg
 sudo installer -pkg WhateverXe-Graphics-0.4.1.pkg -target /
 
@@ -110,8 +127,8 @@ sudo installer -pkg WhateverXe-Graphics-0.3.1.pkg -target /
 ```
 
 Graphics 0.4.1 keeps the 0.5.0 compatibility floor and ships the same Apple
-kernel driver text (and Metal/VA bundle text) as 0.3.1, so the 0.8.0-adlp port
-runs unchanged; only the OpenGL driver was rebuilt for the extra GPU IDs. The
+kernel driver text (and Metal/VA bundle text) as 0.3.1, so the 0.8.0-adlp ports
+run unchanged; only the OpenGL driver was rebuilt for the extra GPU IDs. The
 0.6.0 Sequoia pairing remains documented with 0.3.1 until 0.4.1 is boot-tested
 against it.
 
@@ -129,9 +146,9 @@ against it.
    ```
 
 Do not install Graphics 0.3.2/0.4.0 with this EFI, and do not boot the
-`wex070` variant expecting a picture. The supported pairings are WhateverXe
-0.8.0 (`wex080-adlp`) + Graphics 0.4.1 for Tahoe, and WhateverXe 0.6.0
-(`adlp-edp`) + Graphics 0.3.1 for Sequoia.
+`wex070`/`wex087` variants expecting a picture. The supported pairings are
+WhateverXe 0.8.0-adlp (`adlp-port` or `wex080-adlp`) + Graphics 0.4.1 for
+Tahoe, and WhateverXe 0.6.0 (`adlp-edp`) + Graphics 0.3.1 for Sequoia.
 
 ### Testing upstream 0.7.0 (optional control)
 
@@ -155,11 +172,21 @@ Do not install Graphics 0.3.2/0.4.0 with this EFI, and do not boot the
    ioreg -rc AppleIntelFramebuffer | head
    ioreg -rc IntelAccelerator | head
    ```
-   On the 0.8.0 default, `TGLMMIOStrongUCRouted` must report `Yes` (MMIO is
+   On the 0.8.0-adlp default, `TGLMMIOStrongUCRouted` must report `Yes` (MMIO is
    resolved dynamically). On the Sequoia 0.6.0 build, entry 19 of
    `TGLSequoiaMMIOGuard` must be `01`; that build patches the ninth comparison
    for 24H232 automatically, see
    [docs/03-graphics.md](03-graphics.md#the-24h232-mmio-signature).
+   If the image includes IntelHybridCores (the default), also confirm that the
+   scheduler hooked and the real topology is visible:
+   ```sh
+   sysctl debug.hc_stat hw.physicalcpu hw.logicalcpu hw.nperflevels
+   ioreg -l -w0 | grep -E '"TGL(VDEnc|HeapDepthResolve|BlitCopyReplay|SchedulerPushWait|RecoverySinglePass|AcceleratorAdmission)Ready"'
+   ```
+   Expect `state 1`, `physicalcpu 10`, `logicalcpu 12`, `nperflevels 2`, and
+   `Yes` for the r2 hooks. `state 6` means `ctrsmt=off` did not take or
+   CpuTopologyRebuild is still remapping the topology; see
+   [15-kexts-and-releases.md](15-kexts-and-releases.md#3-intelhybridcores-031-labels).
 4. If ControlCenter crash-loops or Safari video freezes **after** Metal is
    reported, install the archive workaround from
    [docs/08-troubleshooting.md](08-troubleshooting.md#metal-apps-crash-or-safari-video-freezes-24h232).
@@ -199,13 +226,17 @@ by the config on every boot, so a reset is safe.
 ## 8. Rollback
 
 1. Boot the backup EFI from the USB stick (or restore `EFI.backup-*` from
-   Linux/macOS).
-2. Reinstall WhateverXe Graphics 0.3.1. If you cannot boot macOS, the package
-   can be reinstalled from Recovery with `installer -pkg … -target /Volumes/…`.
-   (The default EFI is rebuilt from the published payload, so there is no
-   patched kext to restore; `patch-wex-sequoia-mmio.sh --restore` only undoes a
-   repair made with that script.)
+   Linux/macOS), or boot `build/EFI-safe` when only the scheduler or the r2
+   hooks are suspect.
+2. Keep WhateverXe Graphics 0.4.1 for any 0.8.0-adlp image. Reinstall Graphics
+   0.3.1 only when returning to the 0.6.0 `hp-adlp-edp` Sequoia build. If you
+   cannot boot macOS, the package can be reinstalled from Recovery with
+   `installer -pkg … -target /Volumes/…`. (The default EFI is rebuilt from the
+   published payload, so there is no patched kext to restore;
+   `patch-wex-sequoia-mmio.sh --restore` only undoes a repair made with that
+   script.)
 3. The old EFI in `mine/EFI` is the exact previous state; it is not in Git.
+   The live `SECONDEFI` ESP is the untouched rollback copy on this machine.
 
 ## 9. Notes for a clean reinstall
 

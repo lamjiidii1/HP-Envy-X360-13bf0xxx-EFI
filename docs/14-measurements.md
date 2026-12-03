@@ -448,23 +448,37 @@ This also corrects an earlier assumption on this page: Wi-Fi is not a
 multi-watt item, and the gap is not because macOS fails to reach PC2/PC3 — it
 reaches them. What it never reaches is PC6+ and the platform states behind it.
 
-## 5. Hybrid topology looks wrong but is intentional
+## 5. Hybrid topology depends on the scheduler build
+
+The shipped default includes IntelHybridCores with `ctrsmt=off`, so the kernel
+sees the literal P/E topology:
 
 ```text
-hw.physicalcpu        = 2
-hw.logicalcpu         = 12
-machdep.cpu.core_count = 12
-SMBIOS Total Cores    = 10
+hw.physicalcpu         = 10
+hw.logicalcpu          = 12
+hw.nperflevels         = 2
+SMBIOS Total Cores     = 10
 ```
 
-`hw.physicalcpu = 2` is CpuTopologyRebuild's SMT spoof: the E-cores are folded
-into the P-cores as extra SMT siblings so macOS schedules the hybrid CPU
-better. All 12 threads are online, and 10 is the true P+E core count. Geekbench
-prints "2 Cores, 12 Threads" for the same reason. Do not "fix" it with
-`ctrsmt=off` or `-ctrfixcnt` without a measured reason; the kext author warns
-that performance can drop.
+The `--no-ihc` fallback (`build/EFI-safe`) returns to CpuTopologyRebuild's SMT
+spoof:
 
-See [08-troubleshooting.md](08-troubleshooting.md#cpu-name-and-thread-count).
+```text
+hw.physicalcpu         = 2
+hw.logicalcpu          = 12
+machdep.cpu.core_count = 12
+SMBIOS Total Cores     = 10
+```
+
+`hw.physicalcpu = 2` is CpuTopologyRebuild folding the E-cores into the
+P-cores as extra SMT siblings; Geekbench prints "2 Cores, 12 Threads" for the
+same reason. That is a deliberate fallback, not a bug, and it is why the
+default image adds `ctrsmt=off`: without it IntelHybridCores sees the wrong
+topology and reports `debug.hc_stat = state 6`. All 12 threads are online in
+both configurations; 10 is the true P+E core count.
+
+See [08-troubleshooting.md](08-troubleshooting.md#cpu-name-and-thread-count)
+and [15-kexts-and-releases.md](15-kexts-and-releases.md#3-intelhybridcores-031-labels).
 
 ## 6. Where the live EFI actually lives
 

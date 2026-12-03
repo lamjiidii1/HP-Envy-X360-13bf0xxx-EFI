@@ -16,10 +16,10 @@ step once and capture the evidence described in
 | T00.1 | `make build` | exits 0; `checked build/EFI` ends with `result : OK` |
 | T00.2 | `python3 scripts/verify_efi.py --allow-blank-identity build/EFI` on a checkout without the private identity | `result : OK` (CI mode) |
 | T00.3 | `make inventory` and `git diff --exit-code audit/payloads.tsv` | no diff: pinned payloads are unchanged |
-| T00.4 | `shasum -a 256 efi/variants/gpu-wex080-adlp/WhateverXe.kext/Contents/MacOS/WhateverXe` | `a84472e2…6aaa64` — the stored payload stays published |
-| T00.5 | Inspect `build/EFI/BUILD-INFO.plist` | `gpu = wex080-adlp`, `wifi = airportitlwm-tahoe`, `debug = false`, `identity_injected = true`; `gpu_patches` has no `sequoia_mmio` entry (0.8.0 resolves MMIO dynamically) |
-| T00.6 | `shasum -a 256 build/EFI/OC/Kexts/WhateverXe.kext/Contents/MacOS/WhateverXe` | equals the published `a84472e2…6aaa64`; no byte patch is applied |
-| T00.7 | Open `build/EFI/OC/config.plist` | `boot-args` contains the `-wex-*` fork arguments (`-wex-mtl-poshfix`, `-wex-flip-dedupe` on the 0.8.0 default) and `revpatch=sbvmm,cpuname`; `ITHC.kext` is enabled; `PlatformInfo/Generic/ProcessorType` is `3841`; SMBIOS fields are filled |
+| T00.4 | `shasum -a 256 efi/variants/gpu-adlp-port/WhateverXe.kext/Contents/MacOS/WhateverXe efi/variants/gpu-wex080-adlp/WhateverXe.kext/Contents/MacOS/WhateverXe` | `5c04c06c…1eaa69` (r2 default) and `a84472e2…6aaa64` (fallback) — the stored payloads stay as published |
+| T00.5 | Inspect `build/EFI/BUILD-INFO.plist` | `gpu = adlp-port`, `wifi = airportitlwm-tahoe`, `debug = false`, `intelhybridcores = 0.3.1`, `identity_injected = true`; boot args contain `ctrsmt=off`; `gpu_patches` has no `sequoia_mmio` entry (0.8.0 resolves MMIO dynamically) |
+| T00.6 | `shasum -a 256 build/EFI/OC/Kexts/WhateverXe.kext/Contents/MacOS/WhateverXe` | equals `5c04c06c…1eaa69`; no byte patch is applied |
+| T00.7 | Open `build/EFI/OC/config.plist` | `boot-args` contains the `-wex-*` fork arguments (including `-wex-mtl-poshfix`, `-wex-flip-dedupe`), `ctrsmt=off`, and `revpatch=sbvmm,cpuname`; `IntelHybridCores.kext` is enabled directly after Lilu; `CpuTopologyRebuild.kext` stays enabled but its SMT mapping is disabled by `ctrsmt=off`; `ITHC.kext` is disabled by default (`--touchscreen` enables it); `PlatformInfo/Generic/ProcessorType` is `3841`; SMBIOS fields are filled |
 | T00.8 | Back up the current ESP and keep a bootable USB | both exist and boot (test the USB before relying on it) |
 | T00.9 | `shasum -a 256 efi/base/OC/Kexts/ITHC.kext/Contents/MacOS/ITHC` | `b47a4b7d…001210f` — matches `audit/payloads.tsv` |
 
@@ -59,16 +59,16 @@ later is honest.
 ## Phase 3 — Graphics: the primary experiment
 
 Prerequisite: WhateverXe Graphics **0.4.1** (Compat 0.8.0) for the
-`wex080-adlp` default, or **0.3.1** (Compat 0.6.0) for the Sequoia
-`hp-adlp-edp` build, and the matching EFI on the ESP. The 0.8.0 default
-resolves MMIO dynamically; only `hp-adlp-edp` builds carry the 24H232 Sequoia
-constant, and T00.5/T00.6 prove it before boot. A Sequoia stick copied from an
-older build must be repaired with
+`adlp-port` default or the `wex080-adlp` fallback, or **0.3.1** (Compat 0.6.0)
+for the Sequoia `hp-adlp-edp` build, and the matching EFI on the ESP. Both
+0.8.0-adlp images resolve MMIO dynamically; only `hp-adlp-edp` builds carry the
+24H232 Sequoia constant, and T00.5/T00.6 prove it before boot. A Sequoia stick
+copied from an older build must be repaired with
 `scripts/macos/patch-wex-sequoia-mmio.sh` or rebuilt.
 
 | ID | Step | Pass criterion |
 |---|---|---|
-| T03.1 | `kmutil showloaded \| grep -Ei 'whateverxe\|tgl'` | matching pair: `WhateverXe (0.6.0)` + `AppleIntelTGLCompat (0.6.0)`, or `WhateverXe (0.8.0)` + `AppleIntelTGLCompat (0.8.0)` |
+| T03.1 | `kmutil showloaded \| grep -Ei 'whateverxe\|tgl\|intelhybridcores'` | matching pair: `WhateverXe (0.6.0)` + `AppleIntelTGLCompat (0.6.0)`, or `WhateverXe (0.8.0)` + `AppleIntelTGLCompat (0.8.0)`; the default also lists `IntelHybridCores (0.3.1)` |
 | T03.2 | `ioreg -l \| grep -o '"TGLSequoiaMMIOGuard" = <[^>]*>'` | entry 19 = `01` on 0.6.0; on 0.8.0-adlp use `TGLMMIOStrongUCRouted = Yes` |
 | T03.3 | `ioreg -l \| grep -o '"TGLSequoiaMMIOInspection" = <[^>]*>'` | present; record the bytes |
 | T03.4 | `ioreg -l \| grep N97NativeStartAllowed` | `Yes` |
@@ -84,6 +84,8 @@ older build must be repaired with
 | T03.12 | If T03.11 fails, run `sudo bash scripts/macos/patch-mtl-impostor.sh --test` (0.4.0 shim), then repeat | ControlCenter stays up; no `sliceIDForDevice` assert; Battery pane opens |
 | T03.13 | Open the App Store and browse a page with screenshots/previews | page paints; no spinner hang. If it hangs, run `sudo bash scripts/macos/patch-va-tglva.sh --test` and repeat |
 | T03.14 | `bash scripts/macos/test-metal-runtime-compile.sh` | `VERDICT: PASS`; a kernel compiles from source and builds a pipeline. `XeCompilerAdapter` denials may be logged and are expected |
+| T03.15 | `sysctl debug.hc_stat hw.physicalcpu hw.logicalcpu hw.nperflevels` | default image: `state 1`, `10`, `12`, `2`; `--no-ihc` fallback: `physicalcpu 2` and no `debug.hc_stat` |
+| T03.16 | `ioreg -l -w0 \| grep -E '"TGL(VDEnc\|HeapDepthResolve\|BlitCopyReplay\|SchedulerPushWait\|RecoverySinglePass\|AcceleratorAdmission)Ready"'` | all six `Yes` on `adlp-port`; absent or `No` on the fallback and on upstream builds |
 
 On the Sequoia 0.6.0 build, if T03.2 shows entry 19 = `00`, save
 `TGLSequoiaMMIOGuard` and `TGLSequoiaMMIOInspection` and confirm the ESP has
@@ -206,7 +208,7 @@ Repeat after any payload update:
 
 | ID | Check |
 |---|---|
-| T11.1 | `make variants` — all five builds pass `verify_efi.py` |
+| T11.1 | `make variants` — all six builds pass `verify_efi.py` |
 | T11.2 | `make inventory` — hashes unchanged unless the payload changed intentionally |
 | T11.3 | Boot the default build: desktop, Wi-Fi, audio, battery, keyboard |
 | T11.4 | Graphics state matches the last recorded state (no silent regression) |
@@ -221,14 +223,17 @@ Keep a simple log next to the evidence bundle:
 date:
 BIOS:            F.35 (2025-11-17)
 macOS:           26.x (Tahoe) or 15.8.2 (24H232, Darwin 24.6.0)
-EFI variant:     wex080-adlp / hp-adlp-edp / airportitlwm-tahoe / airportitlwm-sequoia / debug=no
-WhateverXe:      0.8.0  a84472e2…  or  0.6.0  197da23b…
+EFI variant:     adlp-port / wex080-adlp (--no-ihc) / hp-adlp-edp / airportitlwm-tahoe / airportitlwm-sequoia / debug=no
+WhateverXe:      0.8.0-r2  5c04c06c…  or  0.8.0  a84472e2…  or  0.6.0  197da23b…
+IHC:             0.3.1  3da68a5b…  (Tahoe default) or absent
 Compat:          0.8.0  or  0.6.0
 Graphics pkg:    0.4.1  or  0.3.1
 T03.2 Guard[19]: 01 (Sequoia 0.6.0) / n/a (0.8.0 dynamic)
 T03.4 StartAllowed: Yes
 T03.5 AIFB:      1
 T03.7 VRAM/Metal:  GB / Yes
+T03.15 Topology: state 1 / 10 / 12 / 2  (or 2 physical without IHC)
+T03.16 r2 hooks:  six Yes / n/a
 Notes:
 ```
 

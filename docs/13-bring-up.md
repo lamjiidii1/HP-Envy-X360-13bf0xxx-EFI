@@ -46,7 +46,7 @@ mistake.
 | USB stick, 16 GB+ | macOS installer + OpenCore EFI |
 | Second USB stick or the internal ESP | A bootable backup of the EFI you are about to replace |
 | macOS installer | macOS 26 Tahoe or Sequoia 15.8.2 via Apple's `createinstallmedia`; this repo does not ship an installer |
-| `WhateverXe-Graphics-0.4.1.pkg` | Pairs with the `wex080-adlp` 0.8.0 default (`AppleIntelTGLCompat` 0.8.0). The Sequoia `hp-adlp-edp` 0.6.0 build uses `WhateverXe-Graphics-0.3.1.pkg`; see [03-graphics.md](03-graphics.md) |
+| `WhateverXe-Graphics-0.4.1.pkg` | Pairs with the `adlp-port` default and the `wex080-adlp` fallback (`AppleIntelTGLCompat` 0.8.0). The Sequoia `hp-adlp-edp` 0.6.0 build uses `WhateverXe-Graphics-0.3.1.pkg`; see [03-graphics.md](03-graphics.md) |
 | The 0.4.x shims | Already included in Graphics 0.4.1; only needed when rolling back to 0.3.1 (`patch-mtl-impostor.sh`, `patch-va-tglva.sh`) |
 | Your own SMBIOS values | Serial, MLB, UUID, ROM. Never reuse someone else's and never commit them |
 
@@ -71,7 +71,9 @@ make verify
 already contains:
 
 - OpenCore 1.0.8 and the 13 ACPI tables;
-- WhateverXe 0.8.0 + `-wex-adlp-edp` with dynamic MMIO resolution (default);
+- WhateverXe 0.8.0-adlp-r2 + `-wex-adlp-edp` with dynamic MMIO resolution
+  (default; selected 0.8.7 fixes on the validated 0.8.0 fork);
+- IntelHybridCores 0.3.1 with `ctrsmt=off` (real P/E topology and scheduling);
 - AirportItlwm 2.4.1 (Tahoe build);
 - `revcpu=1`, `revpatch=sbvmm,cpuname` for the CPU name and OTA updates.
 
@@ -83,7 +85,10 @@ Other variants are optional:
 ```sh
 ./scripts/build_efi.py --gpu hp-adlp-edp --wifi airportitlwm-sequoia \
   --out build/EFI-sequoia --force              # Sequoia 15.8.2 pairing
+./scripts/build_efi.py --gpu wex080-adlp --no-ihc \
+  --out build/EFI-safe --force                 # previous default, no scheduler
 ./scripts/build_efi.py --wifi itlwm --out build/EFI-itlwm --force
+./scripts/build_efi.py --gpu wex087 --out build/EFI-wex087 --force             # upstream control
 ./scripts/build_efi.py --gpu wex070 --out build/EFI-wex070 --force             # control only
 ./scripts/build_efi.py --debug --out build/EFI-debug --force
 ```
@@ -184,20 +189,24 @@ ioreg -rc IntelAccelerator | head
 
 Expected on this machine:
 
-- `WhateverXe` **0.8.0** with `AppleIntelTGLCompat` **0.8.0** (default), or
-  `WhateverXe` **0.6.0** with `AppleIntelTGLCompat` **0.6.0** on the Sequoia
-  build, after the package below; never a mismatched pair;
+- `WhateverXe` **0.8.0** (r2 default, or `wex080-adlp` fallback) with
+  `AppleIntelTGLCompat` **0.8.0**, or `WhateverXe` **0.6.0** with
+  `AppleIntelTGLCompat` **0.6.0** on the Sequoia build, after the package
+  below; never a mismatched pair;
 - `Processor Name: 12th Gen Intel(R) Core(TM) i7-1250U`;
 - `Total Number of Cores: 10` (12 threads online);
 - internal panel online at **Looks like 1440 × 900**;
-- `TGLMMIOStrongUCRouted = Yes` on the 0.8.0 default;
+- `TGLMMIOStrongUCRouted = Yes` on the 0.8.0-adlp default;
   `TGLSequoiaMMIOGuard` entry 19 = `01` on the Sequoia 0.6.0 build;
 - `Metal 2`, not Metal 3.
 
-`hw.physicalcpu = 2` while `hw.ncpu = 12` is expected: CpuTopologyRebuild's
-SMT spoof folds the E-cores into the P-cores. Geekbench therefore prints
-"2 Cores, 12 Threads". It is not a missing-core bug; see
-[08-troubleshooting.md](08-troubleshooting.md#cpu-name-and-thread-count).
+On the shipped default, IntelHybridCores reports `hw.physicalcpu = 10`,
+`hw.logicalcpu = 12`, `hw.nperflevels = 2` and `debug.hc_stat = state 1`. On
+the `--no-ihc` fallback, `hw.physicalcpu = 2` while `hw.ncpu = 12` is expected:
+CpuTopologyRebuild's SMT spoof folds the E-cores into the P-cores, and Geekbench
+prints "2 Cores, 12 Threads". Neither is a missing-core bug; see
+[08-troubleshooting.md](08-troubleshooting.md#cpu-name-and-thread-count) and
+[15-kexts-and-releases.md](15-kexts-and-releases.md#3-intelhybridcores-031-labels).
 
 ## 7. Graphics package and MMIO
 
@@ -205,7 +214,7 @@ Order matters: **boot with the selected WEX EFI first, then install the
 matching userspace package.**
 
 ```sh
-# 0.8.0-adlp default
+# 0.8.0-adlp default (r2 or --no-ihc)
 shasum -a 256 WhateverXe-Graphics-0.4.1.pkg
 sudo installer -pkg WhateverXe-Graphics-0.4.1.pkg -target /
 # restart
@@ -223,8 +232,8 @@ the 0.5.0 compatibility floor and has identical Apple kernel driver text
 validated package for the 0.8.0-adlp default. The 0.6.0 Sequoia build remains
 paired with 0.3.1 until a boot test with 0.4.1 is recorded.
 
-The 0.8.0 default resolves MMIO dynamically and needs no byte patch. Only the
-Sequoia 0.6.0 build carries the 24H232 MMIO signature; it is applied by the
+Both 0.8.0-adlp images resolve MMIO dynamically and need no byte patch. Only
+the Sequoia 0.6.0 build carries the 24H232 MMIO signature; it is applied by the
 build. If you copied an older Sequoia stick, or entry 19 reads `00`, repair it
 in place:
 
@@ -431,6 +440,7 @@ with About This Mac. Full explanation:
 # identity and CPU
 system_profiler SPHardwareDataType | grep -E 'Serial|Processor Name|Cores'
 sysctl -n machdep.cpu.brand_string hw.ncpu hw.physicalcpu hw.logicalcpu
+sysctl debug.hc_stat hw.nperflevels        # state 1 / 2 on the IHC default
 
 # graphics
 kmutil showloaded | grep -iE 'whateverxe|AppleIntelTGLCompat'
@@ -447,6 +457,8 @@ pmset -g therm
 Healthy signs:
 
 - processor name is the real i7-1250U, 10 cores / 12 threads;
+- IntelHybridCores reports `state 1`, `physicalcpu 10`, `nperflevels 2` on the
+  default; the `--no-ihc` fallback reports `physicalcpu 2` and no `hc_stat`;
 - `WhateverXe` and `Compat` match: 0.8.0/0.8.0 on the default, or 0.6.0/0.6.0
   on the Sequoia build;
 - Metal 2, `Looks like 1440 × 900`; `TGLMMIOStrongUCRouted = Yes` on 0.8.0 or

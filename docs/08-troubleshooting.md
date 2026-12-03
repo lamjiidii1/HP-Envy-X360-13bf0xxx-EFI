@@ -146,8 +146,10 @@ Checks, in order:
 
    | EFI variant | WhateverXe | Graphics package | Compat |
    |---|---|---|---|
-   | `wex080-adlp` (default) | 0.8.0 | 0.4.1 | 0.8.0 |
+   | `adlp-port` (default) | 0.8.0-r2 | 0.4.1 | 0.8.0 |
+   | `wex080-adlp` (`--no-ihc` fallback) | 0.8.0 | 0.4.1 | 0.8.0 |
    | `hp-adlp-edp` (Sequoia build) | 0.6.0 | 0.3.1 | 0.6.0 |
+   | `wex087` (control) | 0.8.7 | 0.4.6 | 0.8.7 |
    | `wex070` (control) | 0.7.0 | 0.4.0 | 0.7.0 |
 
    ```sh
@@ -166,9 +168,11 @@ Checks, in order:
 
 2. **Boot arguments match the kext.** `-wex-adlp-edp`,
    `-wex-reset-restore`, `-wex-no-multicontext`, `-wex-scanout-coherent` and
-   `-wex-pm` belong to the `adlp-edp` patchset and are injected for both
-   `--gpu hp-adlp-edp` and `--gpu wex080-adlp`. The `wex070` build must not carry
-   them; the build script adds them only for the `adlp-edp` variants. An unknown
+   `-wex-pm` belong to the `adlp-edp` patchset and are injected for
+   `--gpu hp-adlp-edp`, `--gpu adlp-port` and `--gpu wex080-adlp`. The default
+   also carries `ctrsmt=off` for IntelHybridCores. The `wex070`/`wex087` builds
+   must not carry any of them; the build script adds them only for the
+   `adlp-edp` variants. An unknown
    `-wex-*` argument is ignored, but a *partial* set is a sign that the config
    and kext were mixed by hand.
 
@@ -206,8 +210,9 @@ Checks, in order:
      script rather than editing bytes by hand.
 
    The Tahoe-era properties (`TGLTahoeMMIOGuard`) do
-   not apply on Sequoia. Note that on WhateverXe 0.8.0 (`wex080-adlp`), MMIO is
-   resolved dynamically at runtime without rigid kernel byte checks. `TGLSequoiaMMIOGuard`
+   not apply on Sequoia. Note that on the WhateverXe 0.8.0-adlp builds
+   (`adlp-port`, `wex080-adlp`), MMIO is resolved dynamically at runtime
+   without rigid kernel byte checks. `TGLSequoiaMMIOGuard`
    is obsolete on 0.8.0; instead confirm `"TGLMMIOStrongUCRouted" = Yes`. No binary
    patching is needed.
 
@@ -220,12 +225,15 @@ Checks, in order:
 6. **Try the other driver variants**, with the same config otherwise:
 
    ```sh
-   ./scripts/build_efi.py --gpu wex080-adlp --out build/EFI-wex080-adlp --force
+   ./scripts/build_efi.py --out build/EFI --force                     # default r2 + IHC
+   ./scripts/build_efi.py --gpu wex080-adlp --no-ihc \
+     --out build/EFI-safe --force                                     # previous default
    ./scripts/build_efi.py --gpu wex070 --out build/EFI-wex070 --force
    ```
 
-   `wex080-adlp` runs with the installed WhateverXe Graphics 0.3.1 and drives
-   the internal OLED panel with native dynamic MMIO.
+   `wex080-adlp` runs with the installed WhateverXe Graphics 0.4.1 and drives
+   the internal OLED panel with native dynamic MMIO; it isolates the r2 ports
+   and IntelHybridCores from a display problem.
    `wex070` requires Graphics **0.4.0** before booting, and expect a dark internal
    panel: upstream 0.7.0 rejects this VBT (`Status::Conflict`). If the panel
    lights with 0.7.0 anyway, that is new information worth recording; if it
@@ -262,7 +270,7 @@ display output wired through the iGPU.
 On WhateverXe 0.8.0, speculative Type-C routes in upstream `display13Fixed()`
 can cause `adlnOutputWiring.selected() & 0x78` to be non-zero, preventing
 `display13ComboDPReady` from setting and failing link training with
-`FB0: Resources allocation failed (0xe00002bc)`. The `wex080-adlp` variant masks
+`FB0: Resources allocation failed (0xe00002bc)`. The 0.8.0-adlp variants mask
 these speculative Type-C routes (`board.dp &= ~0x78U; board.typeC = 0;`),
 allowing internal OLED panel bringup to complete normally.
 
@@ -649,16 +657,22 @@ contradictory until they are separated:
 | `machdep.cpu.brand_string` | `12th Gen Intel(R) Core(TM) i7-1250U` | Real brand string; already correct |
 | `system_profiler` → `Processor Name` | `Unknown` | Marketing name in System Information; **this is the broken one** |
 | `hw.ncpu`, `hw.logicalcpu`, `machdep.cpu.thread_count` | `12` | Every hardware thread is online |
-| `hw.physicalcpu` | `2` | CpuTopologyRebuild's default SMT spoof: 2 P-cores with the E-cores folded in as SMT siblings |
-| `machdep.cpu.core_count` | `12` | CTR counts threads as cores unless `-ctrfixcnt` is set |
+| `hw.physicalcpu` | `10` on the IHC default, `2` on the `--no-ihc` fallback | With IntelHybridCores the literal 2 P + 8 E topology is reported; without it CpuTopologyRebuild folds the E-cores into the P-cores as SMT siblings |
+| `machdep.cpu.core_count` | `12` on the CTR fallback | CTR counts threads as cores unless `-ctrfixcnt` is set; IHC's default performance mode deliberately leaves the machdep totals alone |
 | `system_profiler` → `Total Number of Cores` | `10` | True P+E physical core count, from SMBIOS type 4 |
 
 There is **no missing-thread or wrong-topology bug**. Twelve threads are
-present, and 10 is the physical P+E count. `hw.physicalcpu=2` is
-CpuTopologyRebuild's documented default: it merges each E-core into a P-core
-as an extra SMT thread so macOS schedules the hybrid CPU better. `ctrsmt=off`
-restores the literal topology, but the kext author warns that performance can
-drop.
+present, and 10 is the physical P+E count. The shipped default uses
+IntelHybridCores + `ctrsmt=off`, so `hw.physicalcpu = 10` and
+`hw.nperflevels = 2`. On the `--no-ihc` fallback,
+`hw.physicalcpu = 2` is CpuTopologyRebuild's documented default: it merges each
+E-core into a P-core as an extra SMT thread so macOS schedules the hybrid CPU
+better.
+
+If the default shows `debug.hc_stat = state 6` instead of `state 1`, the
+scheduler did not hook: `ctrsmt=off` did not reach the boot arguments, or
+CpuTopologyRebuild was loaded with its SMT mapping. See
+[15-kexts-and-releases.md](15-kexts-and-releases.md#reading-debughc_stat).
 
 `Processor Name: Unknown` is a separate defect. The deciding line is in the
 report's device-tree dump:

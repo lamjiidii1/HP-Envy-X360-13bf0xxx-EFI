@@ -6,7 +6,7 @@ injects it from a private plist at build time, selects one GPU driver variant
 and one Wi-Fi stack, then writes a ready-to-copy EFI folder.
 
 Usage:
-    ./scripts/build_efi.py                         # wex080-adlp + airportitlwm-tahoe (macOS 26), release
+    ./scripts/build_efi.py                         # adlp-port + IntelHybridCores + airportitlwm-tahoe (macOS 26), release
     ./scripts/build_efi.py --gpu hp-adlp-edp --wifi airportitlwm-sequoia  # macOS 15 pairing
     ./scripts/build_efi.py --touchscreen            # re-enable ITHC.kext (touchscreen off by default)
     ./scripts/build_efi.py --gpu wex070            # upstream 0.7.0 (experimental)
@@ -20,9 +20,10 @@ Usage:
 
 The `hp-adlp-edp` GPU variant gets a deterministic byte patch for the Sequoia
 15.8.2 (24H232) MMIO signature; pass --skip-sequoia-mmio-patch when building
-for a different macOS build.  The `wex080-adlp` default resolves MMIO
-dynamically and is never patched.  The pinned payloads in efi/variants stay
-untouched.
+for a different macOS build.  The 0.8.0-adlp defaults (`adlp-port` and
+`wex080-adlp`) resolve MMIO dynamically and are never patched.  The default
+includes IntelHybridCores and adds `ctrsmt=off`; `--no-ihc` reproduces the
+previous default.  The pinned payloads in efi/variants stay untouched.
 """
 
 from __future__ import annotations

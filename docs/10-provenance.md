@@ -80,7 +80,10 @@ executable. `-` means the bundle has no executable (a pure plist injector).
 | `Lilu.kext` | 1.7.2 | [acidanthera/Lilu](https://github.com/acidanthera/Lilu) | `ff98508b40a1eb5fb477029db8886412520f8e39965279ea331c99e3d2e3b274` | none |
 | `AMFIPass.kext` | 1.4.1 | [dhinakg/AMFIPass](https://github.com/dhinakg/AMFIPass) | `2d36aeca1740b258e6bb0b66844b5bfb59a0edb7cdd9ef78206689e5d223d8dc` | "Mod" build from WhateverXe Graphics: trust anchor changed for Xe bundles |
 | `WhateverXe.kext` | 0.6.0 | b00t0x + [retropineaple adlp-edp](https://github.com/retropineaple/WhateverXe/tree/adlp-edp), prebuilt in [whateverxe-hp-envy-x360](https://github.com/retropineaple/whateverxe-hp-envy-x360) commit `8100282` | `197da23bbe5a09731ef9517a0a6f9dabe52ab1f9b0c885a841a064190770288c` | unmodified published binary (patch series 54); the build applies the 24H232 Sequoia constant (§5); Sequoia build (variant `gpu-hp-adlp-edp`) |
-| `WhateverXe.kext` | 0.8.0 | b00t0x + [lamjiidii1/WhateverXe](https://github.com/lamjiidii1/WhateverXe) `main` @ `dffff32` + XE-PM cap and EPP 96 patches (`tune/xepm-epp96` @ `e339315`) | `a84472e2510e7ec2cf8885ff1a922c00a4593af694f5d5e5b29a8102276aaa64` | Dynamic MMIO; first-child-wins VBT parsing; fixed Combo A DP route; masked speculative Type-C routes; Metal POSH leak fix and flip deduplication; XE-PM honors `lowpowermode` caps and defaults EPP to 96 (variant `gpu-wex080-adlp`) |
+| `WhateverXe.kext` | 0.8.0 (r2) | [lamjiidii1/WhateverXe](https://github.com/lamjiidii1/WhateverXe) `main` = `port/upstream-select` @ `baf38b4` | `5c04c06c380ef5f3c2c49894c0a5eceb495a51d39e32b8a030161962a81eaa69` | Dynamic MMIO; first-child-wins VBT parsing; fixed Combo A DP route; masked speculative Type-C routes; Metal POSH leak fix and flip deduplication; XE-PM cap/EPP 96; selected 0.8.7 media/VCS, VDEnc, heap-depth, texture-copy, scheduler and recovery fixes (variant `gpu-adlp-port`, default) |
+| `WhateverXe.kext` | 0.8.0 | b00t0x + [lamjiidii1/WhateverXe](https://github.com/lamjiidii1/WhateverXe) `main` @ `dffff32` + XE-PM cap and EPP 96 patches (`tune/xepm-epp96` @ `e339315`) | `a84472e2510e7ec2cf8885ff1a922c00a4593af694f5d5e5b29a8102276aaa64` | Dynamic MMIO; first-child-wins VBT parsing; fixed Combo A DP route; masked speculative Type-C routes; Metal POSH leak fix and flip deduplication; XE-PM honors `lowpowermode` caps and defaults EPP to 96 (variant `gpu-wex080-adlp`, previous default) |
+| `IntelHybridCores.kext` | 0.3.1 | [lamjiidii1/IntelHybridCores](https://github.com/lamjiidii1/IntelHybridCores) `main` = `port/tahoe-labels` @ `041dcdd`, from rodgod-rr 0.3.1 | `3da68a5bc943dea37cc425b8e36ae2b9be1dd48edc976dc7c49ce278b8f54448` | P/E scheduler (mode 2) with P/E labels; requires `ctrsmt=off`; Tahoe-only (xnu-12377) (variant `ihc`, default) |
+| `WhateverXe.kext` | 0.8.7 | [b00t0x/WhateverXe](https://github.com/b00t0x/WhateverXe) | `81a1c610a7d2a43af4f4970d20152b606081b217cb6f8efa36139ff0fb6b4c3f` | none; upstream control, no fork arguments (variant `gpu-wex087`) |
 | `WhateverXe.kext` | 0.7.0 | [b00t0x/WhateverXe](https://github.com/b00t0x/WhateverXe) | `ea156ad48ce7e29b2b409232b4d0623abd492935428b43da79239899fa2b0f3f` | none; control only, rejects this VBT (variant `gpu-wex070`) |
 | `VirtualSMC.kext` | 1.3.9 | [acidanthera/VirtualSMC](https://github.com/acidanthera/VirtualSMC) | `bf91e9542b86c20acaf210353a93742291c49328e2d14b03fa0fa4fc52b3b5ce` | none |
 | `SMCProcessor.kext` | 1.3.9 | acidanthera/VirtualSMC | `dcf738671431721692f752e3df43acaaa02c93788ae7b21153504b07db01be32` | none |
@@ -168,7 +171,7 @@ They are Apple/Intel-derived and are deliberately not vendored here.
 | Package (installed) | `WhateverXe-Graphics-0.4.1.pkg`, installed 2026-11-09 |
 | Upstream | [b00t0x/WhateverXe-Graphics](https://github.com/b00t0x/WhateverXe-Graphics) release 0.4.1 (2026-11-07) |
 | SHA-256 | `7f7ce3b924ad421cff0c4f30534598858474b8c9539c4b889a461bc1d5fed02c` (matches upstream `SHA256SUMS`) |
-| Pairs with | WhateverXe 0.8.0-adlp (`wex080-adlp`), `AppleIntelTGLCompat` 0.8.0 |
+| Pairs with | WhateverXe 0.8.0-adlp (`adlp-port` or `wex080-adlp`), `AppleIntelTGLCompat` 0.8.0 |
 | Installs to | `/Library/Extensions` and `/Library/GPUBundles`, then AuxKC |
 | Payload | `AppleIntelTGLCompat` 0.8.0; Apple TGL kexts and GPUBundles `16.0.32` / `16.0.0` |
 | Rollback package | `WhateverXe-Graphics-0.3.1.pkg`, SHA-256 `bd8b449431b1bf3815f9011ad3e13c7038012d17aed54dfb2aecfce6b9089623`; pairs with the 0.6.0 Sequoia build and Compat 0.6.0 |
@@ -270,7 +273,10 @@ The release archives used to populate the repository:
 |---|---|---|
 | `OpenCore-1.0.8-RELEASE.zip` | `2011e8b7216ecb2645d97ea710df965947edd406846e92050b9bc4190be6d27b` | OpenCore, drivers, resources |
 | WhateverXe 0.7.0 RELEASE zip | `5548c78f687134580913b9f600fb8b0f16bb49f7d430bcc82de7fa9761d4f62b` | `efi/variants/gpu-wex070` (control) |
-| `WhateverXe.kext` (0.8.0-adlp, XE-PM cap + EPP 96) | `a84472e2510e7ec2cf8885ff1a922c00a4593af694f5d5e5b29a8102276aaa64` | `efi/variants/gpu-wex080-adlp` (built from `lamjiidii1/WhateverXe` `tune/xepm-epp96` @ `e339315`, plus `tools/patches/whateverxe-xepm-hwp-caps.patch`; default) |
+| `WhateverXe-0.8.7-RELEASE.zip` | `0d4de812b16fd5cce661383a40db1c064d31fcd612858a04536bd29d9d3773b9` | `efi/variants/gpu-wex087` (control; no fork arguments) |
+| `WhateverXe.kext` (0.8.0-adlp-r2) | `5c04c06c380ef5f3c2c49894c0a5eceb495a51d39e32b8a030161962a81eaa69` | `efi/variants/gpu-adlp-port` (built from `lamjiidii1/WhateverXe` `main` = `port/upstream-select` @ `baf38b4`; default) |
+| `WhateverXe.kext` (0.8.0-adlp, XE-PM cap + EPP 96) | `a84472e2510e7ec2cf8885ff1a922c00a4593af694f5d5e5b29a8102276aaa64` | `efi/variants/gpu-wex080-adlp` (built from `lamjiidii1/WhateverXe` `tune/xepm-epp96` @ `e339315`, plus `tools/patches/whateverxe-xepm-hwp-caps.patch`; previous default) |
+| `IntelHybridCores.kext` 0.3.1 | `3da68a5bc943dea37cc425b8e36ae2b9be1dd48edc976dc7c49ce278b8f54448` | `efi/variants/ihc` (built from `lamjiidii1/IntelHybridCores` `main` @ `041dcdd`; default on Tahoe, Tahoe-only) |
 | AirportItlwm Tahoe build (2.4.1, `tahoe-vtd-1`) | `cf11f2da43a7a98513417e059dcbd6e1800bb28bf5e821ff950794901e0c65dc` | `efi/variants/wifi-airportitlwm-tahoe` (default for macOS 26) |
 | `AirportItlwm-Sequoia-v2.4.0-RELEASE-alpha-7204c69.zip` | `263d35e5954808f43bde17b9695b675aefc2f6d4cded71306b1b6575aea61a82` | `efi/variants/wifi-airportitlwm` |
 | `WhateverXe-Graphics-0.4.1.pkg` | `7f7ce3b924ad421cff0c4f30534598858474b8c9539c4b889a461bc1d5fed02c` | installed 2026-11-09; pairs with the 0.8.0-adlp default, not in Git |
@@ -286,8 +292,11 @@ patches its 24H232 Sequoia constant as described in §5. The older commit
 `c090b9dd…`; that is the binary the previous EFI used, and it remains in Git
 history of this repository.
 
-The 0.8.0 default is rebuilt from the `main` tip of
-[lamjiidii1/WhateverXe](https://github.com/lamjiidii1/WhateverXe) at `e339315`
+The r2 default is built from `port/upstream-select` at `baf38b4`, which is the
+`main` tip of [lamjiidii1/WhateverXe](https://github.com/lamjiidii1/WhateverXe).
+That branch keeps the `e339315` 0.8.0-adlp base and adds the selected 0.8.7
+ports listed in [15-kexts-and-releases.md](15-kexts-and-releases.md#2-whateverxe-080adlp-r2).
+The previous default is still rebuilt from `tune/xepm-epp96` at `e339315`
 (which carries the `adlp-edp` patchset, the Display 13 Type-C route mask,
 `-wex-mtl-poshfix`, `-wex-flip-dedupe`, and the two XE-PM changes below). The
 XE-PM work was developed on `fix/xepm-hwp-caps` (`00193a7`) and
@@ -311,6 +320,16 @@ was boot-tested on 2026-11-12; the cap fix was measured on 2026-11-11 and the
 EPP 96 change on 2026-11-12. Booted again on 2026-11-13 for the clean idle
 baseline, where `debug.xepm.epp: 96`, `debug.xepm.route: 1` and the absence of
 `debug.xepm.msr` confirm this exact shipped binary.
+
+The r2 default (`5c04c06c…`) was boot-tested on Tahoe 26.7.1 (25G241) on
+2026-12-03 with IntelHybridCores: `state 1`, `P 0xf` / `E 0xff0`,
+`hw.physicalcpu 10`, `nperflevels 2`, XE-PM `epp 96`, all six r2 proof
+properties `Yes`, no WEX errors and no GPU resets. The exact tested binaries
+are published as `v0.8.0-adlp-r2` (WhateverXe) and `v0.3.1-labels`
+(IntelHybridCores); their zips and SHA-256 values are in
+[15-kexts-and-releases.md](15-kexts-and-releases.md#5-published-releases).
+Local rebuilds of the same source differ only in `LC_UUID` and the signature
+that covers it.
 
 The MSR probe used to investigate package C-states
 (`tools/patches/whateverxe-xepm-msr-probe.patch`, adds `debug.xepm.msr` /
@@ -373,7 +392,8 @@ disagree, the official documentation wins; the deviation is recorded in
    `tools/patches/README.md`.
 4. Update the table above, `NOTICE.md`, and (if the version pairing changed)
    [03-graphics.md](03-graphics.md) and [07-install.md](07-install.md).
-5. `make variants` must pass for all four combinations.
+5. `make variants` must pass for all six images (including the default r2 and
+   the `--no-ihc` fallback).
 6. Boot the machine and record the result. An update that was not booted is
    not a verified update.
 
