@@ -201,6 +201,17 @@ with its own validation.
 | T10.2 | Use the camera in a video call | no `AppleIntelTGLGraphicsVADriver` crash |
 | T10.3 | If decode hangs with `TGLVA adapter fatal` in the log, run `sudo bash scripts/macos/patch-va-tglva.sh --test` | HEIC/HEVC decodes; no fatal; App Store previews paint |
 | T10.4 | After enabling decode, watch for `Kernel_*.gpuRestart` reports | none during ordinary browsing; if one appears, keep the report and note the app |
+| T10.5 | Encode a short H.264 **and** HEVC clip through VideoToolbox (QuickTime export, or `avconvert --preset PresetH264HD --source in.mov --output out.mov`) | the output plays and has the expected duration/frames; no GPU reset, hang or WEX error. `TGLVDEncReady = Yes` only proves the hook installed, not that an encode works |
+| T10.6 | Render to a texture, then copy/blit it in the same command buffer and read back the pixels (a small Metal test app or `MTLBlitCommandEncoder` test) | the copied image matches the rendered image; no corruption, hang or GPU reset. `TGLBlitCopyReplayReady = Yes` only proves the hook installed, not that the replay path works |
+
+### Deferred functional checks
+
+On 2026-12-03 the default `adlp-port` image was accepted with **T10.5 and
+T10.6 not run**. Everything else in Phase 3 (the r2/IHC hook properties and
+the live panel/Metal state) was checked. The two deferred checks are the only
+places where a `TGL…Ready = Yes` property is not by itself functional proof.
+Run them at the next test session and record the result in the log below; do
+not treat the absence of a failure as a pass.
 
 ## Phase 11 — Regression pass
 
@@ -234,6 +245,8 @@ T03.5 AIFB:      1
 T03.7 VRAM/Metal:  GB / Yes
 T03.15 Topology: state 1 / 10 / 12 / 2  (or 2 physical without IHC)
 T03.16 r2 hooks:  six Yes / n/a
+T10.5 VDEnc:     H.264 pass / HEVC pass / not run
+T10.6 copy:      pass / not run
 Notes:
 ```
 
