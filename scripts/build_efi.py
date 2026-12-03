@@ -64,6 +64,20 @@ GPU_VARIANTS = {
         "sequoia_mmio_patch": False,
         "description": "WhateverXe 0.8.0 + adlp-edp + mtl-poshfix + flip-dedupe (default, native dynamic MMIO, Graphics 0.4.1)",
     },
+    "adlp-port": {
+        "path": VARIANTS / "gpu-adlp-port" / "WhateverXe.kext",
+        "args": [
+            "-wex-adlp-edp",
+            "-wex-reset-restore",
+            "-wex-no-multicontext",
+            "-wex-scanout-coherent",
+            "-wex-pm",
+            "-wex-mtl-poshfix",
+            "-wex-flip-dedupe",
+        ],
+        "sequoia_mmio_patch": False,
+        "description": "0.8.0-adlp + selected 0.8.7 ports (media/VCS, VDEnc AVC, heap depth, texture-copy, scheduler, recovery)",
+    },
     "wex087": {
         "path": VARIANTS / "gpu-wex087" / "WhateverXe.kext",
         "args": [],
